@@ -22,6 +22,8 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
   const D = "dd-mm-yyyy";
   const M = "#,##0.00";
   const cols: { header: string; width: number; fmt?: string }[] = [
+    { header: "Company Code", width: 14 },
+    { header: "Region", width: 14 },
     { header: "Customer Account No.", width: 20 }, // 1
     { header: "Customer Name", width: 28 }, // 2
     { header: "Posting Date(debit)", width: 15, fmt: D }, // 3
@@ -46,14 +48,16 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
     { header: "Unadjusted Credit", width: 18 }, // 22
     { header: "Source", width: 14 }, // 23
   ];
-  const COL_DEBIT_FLAG = 13;
-  const COL_CREDIT_FLAG = 22;
+  const COL_DEBIT_FLAG = 15;
+  const COL_CREDIT_FLAG = 24;
   ws.columns = cols.map((c) => ({ width: c.width }));
   styleHeader(ws.addRow(cols.map((c) => c.header)));
 
   let prevCust = "";
   for (const r of res.rows) {
     const row = ws.addRow([
+      r.companyCode || null,
+      r.region || null,
       Number(r.customerNo) || r.customerNo,
       r.customerName,
       asDate(r.debitPostingDate),
@@ -87,20 +91,20 @@ export async function buildWorkbook(res: KnockOffResult): Promise<Buffer> {
     if (r.isTotal) {
       // closing row of the party: ID + name + the word Total + both totals, highlighted in yellow
       const YELLOW = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFFFFF00" } };
-      for (const c of [1, 2]) row.getCell(c).font = { name: FONT, size: 10, bold: true };
-      for (const c of [19, 20, 21]) {
+      for (const c of [1, 2, 3, 4]) row.getCell(c).font = { name: FONT, size: 10, bold: true };
+      for (const c of [21, 22, 23]) {
         const cell = row.getCell(c);
         cell.fill = YELLOW;
         cell.font = { name: FONT, size: 10, bold: true, color: { argb: "FF000000" } };
         cell.border = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
       }
-      row.getCell(19).alignment = { horizontal: "center" };
+      row.getCell(21).alignment = { horizontal: "center" };
     }
     if (r.debitFlag) row.getCell(COL_DEBIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FFC00000" } };
     if (r.creditFlag) row.getCell(COL_CREDIT_FLAG).font = { name: FONT, size: 10, bold: true, color: { argb: "FF7F6000" } };
     prevCust = r.customerNo;
   }
-  ws.autoFilter = { from: "A1", to: "W1" };
+  ws.autoFilter = { from: "A1", to: "Y1" };
 
   const sm = wb.addWorksheet("Summary", { views: [{ state: "frozen", ySplit: 1 }] });
   const sh = ["Customer Account No.", "Customer Name", "Opening Debit", "Opening Credit", "Total Debit", "Total Credit", "Knocked Off", "Unadjusted Debit", "Unadjusted Credit"];

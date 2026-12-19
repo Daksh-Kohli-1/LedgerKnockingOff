@@ -6,6 +6,8 @@ const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g,
 // header aliases (normalised) -> field. Tolerates the "Documnet" typo in the source file.
 const ALIASES: Record<string, keyof RawRow> = {
   customeraccountno: "customerNo",
+  companycode: "companyCode",
+  region: "region",
   customername: "customerName",
   documnetno: "docNo",
   documentno: "docNo",
@@ -141,6 +143,8 @@ export async function parseWorkbook(
     }
     rows.push({
       rowNo,
+      companyCode: toText(get(r, "companyCode")),
+      region: toText(get(r, "region")),
       customerNo: cust,
       customerName: toText(get(r, "customerName")),
       postingDate: toDate(get(r, "postingDate")),

@@ -2,6 +2,8 @@ export type Source = "opening" | "current";
 
 export interface RawRow {
   rowNo: number;
+  companyCode?: string; // "Company Code" column (first column of the raw data)
+  region?: string; // "Region" column
   customerNo: string;
   customerName: string;
   postingDate: string | null; // "Date" column of raw data
@@ -23,6 +25,8 @@ export interface RawRow {
 }
 
 export interface OutRow {
+  companyCode: string;
+  region: string;
   customerNo: string;
   customerName: string;
   debitPostingDate: string | null;

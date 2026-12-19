@@ -49,11 +49,19 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
 
   for (const custNo of order) {
     const op = openBy.get(custNo);
+    // Parties that are only in the saved data (not in this upload): nothing to calculate or show in the output;
+    // their saved balances are simply kept as they are.
+    if (!rawBy.has(custNo)) {
+      if (op) carry.push(op);
+      continue;
+    }
     const items: RawRow[] = [
       ...(op ? [...op.debits, ...op.credits].map((r) => ({ ...r, source: "opening" as const })) : []),
       ...(rawBy.get(custNo) ?? []).map((r) => ({ ...r, source: "current" as const })),
     ];
     const custName = rawBy.get(custNo)?.[0]?.customerName || op?.customerName || "";
+    const custCo = (rawBy.get(custNo) ?? []).find((r) => r.companyCode)?.companyCode ?? "";
+    const custRegion = (rawBy.get(custNo) ?? []).find((r) => r.region)?.region ?? "";
 
     // classify every item as debit or credit (opening balance rows follow their amount)
     const debits: RawRow[] = [];
@@ -131,6 +139,8 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
     }
 
     const debitBase = (d: RawRow) => ({
+      companyCode: custCo,
+      region: custRegion,
       customerNo: d.customerNo,
       customerName: custName,
       debitPostingDate: d.postingDate,
@@ -230,6 +240,8 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       if (credLeft[ci] === 0) continue;
       const c = credits[ci];
       out.push({
+        companyCode: custCo,
+        region: custRegion,
         customerNo: c.customerNo,
         customerName: custName,
         debitPostingDate: null,
@@ -268,6 +280,8 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
       if (totCredit !== totKnock)
         warnings.push(`Customer ${custNo}: Credit Amount total ${money(totCredit)} and Knock off Amt total ${money(totKnock)} do not match.`);
       out.push({
+        companyCode: custCo,
+        region: custRegion,
         customerNo: custNo,
         customerName: custName,
         debitPostingDate: null,

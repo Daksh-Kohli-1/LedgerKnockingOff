@@ -11,7 +11,7 @@ interface ApiResult {
   committed: boolean;
   batchId: string | null;
   fileName: string;
-  fileBase64: string;
+  downloadUrl: string;
 }
 interface SavedState {
   customers: { customerNo: string; customerName: string; openDebit: number; openCredit: number; debitItems: number; creditItems: number }[];
@@ -155,6 +155,7 @@ export default function Home() {
 
   const loadSaved = useCallback(async () => {
     const r = await fetch("/api/state", { cache: "no-store" });
+    if (r.status === 401) { window.location.href = "/login"; return; }
     if (r.ok) setSaved(await r.json());
   }, []);
   useEffect(() => { loadSaved(); }, [loadSaved]);
@@ -169,6 +170,7 @@ export default function Home() {
       f.append("commit", String(commit));
       f.append("label", label);
       const r = await fetch("/api/knockoff", { method: "POST", body: f });
+      if (r.status === 401) { window.location.href = "/login"; return; }
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Failed");
       setRes(j);
@@ -202,15 +204,13 @@ export default function Home() {
 
   function download() {
     if (!res) return;
-    const bin = atob(res.fileBase64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(
-      new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
-    );
     const a = document.createElement("a");
-    a.href = url; a.download = res.fileName; a.click();
-    URL.revokeObjectURL(url);
+    a.href = res.downloadUrl; a.download = res.fileName; a.click();
+  }
+
+  async function logout() {
+    await fetch("/api/logout", { method: "POST" });
+    window.location.href = "/login";
   }
 
   const LIMIT = 500;
@@ -235,7 +235,7 @@ export default function Home() {
       t.debit += s.totalDebit; t.credit += s.totalCredit; t.knocked += s.knockedOff;
       t.udebit += s.unadjustedDebit; t.ucredit += s.unadjustedCredit;
     }
-    t.sr = res.rows.filter((r) => !!r.saleReturnRef && r.knockOff !== null).length;
+    t.sr = res.rows.filter((r) => !!r.saleReturnRef && r.knockOff != null).length;
     return t;
   }, [res]);
 
@@ -292,6 +292,7 @@ export default function Home() {
             >
               <span key={mode} className="ko-ico">{mode === "dark" ? <SunIcon /> : <MoonIcon />}</span>
             </button>
+            <button className="ko-out" onClick={logout}>Log out</button>
           </div>
         </header>
 
@@ -338,6 +339,7 @@ export default function Home() {
             </>
           )}
           <div className="ko-row">
+            <a className="ko-btn alt" href="/api/backup" style={{ textDecoration: "none", display: "inline-block" }}>⬇ Download backup of saved data</a>
             <button className="ko-btn danger" disabled={busy || !saved || (saved.batches.length === 0 && saved.customers.length === 0)} onClick={clearAll}>
               Clear all saved data (reset)
             </button>
@@ -459,7 +461,7 @@ export default function Home() {
               <div className="ko-tw">
                 <table>
                   <thead><tr>
-                    <th>Cust. No.</th><th>Customer Name</th><th>Posting Date (Dr)</th><th>Doc No.</th><th>Doc Type</th><th>Base Line</th>
+                    <th>Company Code</th><th>Region</th><th>Cust. No.</th><th>Customer Name</th><th>Posting Date (Dr)</th><th>Doc No.</th><th>Doc Type</th><th>Base Line</th>
                     <th>Product</th><th>Remark 2</th><th>Remark</th><th>Terms</th><th>Overdue date</th><th>Debit Amount</th><th>Unadjusted Debit</th>
                     <th>Posting Date (Cr)</th><th>Doc No.</th><th>Doc Type</th><th>Ref. Date</th><th>Base Line</th>
                     <th>Sale return invoice reference</th>
@@ -472,7 +474,7 @@ export default function Home() {
                         className={(i === 0 || shown[i - 1].customerNo !== r.customerNo ? "first" : "") + (r.isTotal ? " tot" : "")}
                         style={{ ["--i" as string]: Math.min(i, 30) } as CSSProperties}
                       >
-                        <td>{r.customerNo}</td><td>{r.customerName}</td><td>{fd(r.debitPostingDate)}</td>
+                        <td>{r.companyCode}</td><td>{r.region}</td><td>{r.customerNo}</td><td>{r.customerName}</td><td>{fd(r.debitPostingDate)}</td>
                         <td>{r.debitDocNo}</td><td>{r.debitDocType}</td><td>{fd(r.debitBaseLine)}</td>
                         <td>{r.product}</td><td>{r.remark2}</td><td>{r.remark}</td><td>{r.paymentTerms}</td><td>{fd(r.overdueDate)}</td>
                         <td className="n">{fmt(r.debitAmount)}</td>
@@ -569,6 +571,8 @@ body{margin:0}
 .ko-chip.on{background:var(--grad);color:var(--on-accent);box-shadow:0 6px 16px var(--glow)}
 .ko-mode{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;display:grid;place-items:center;
   backdrop-filter:blur(12px);box-shadow:var(--shadow);transition:transform .25s,border-color .25s}
+.ko-out{height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font:600 13px inherit;font-family:inherit;backdrop-filter:blur(12px);box-shadow:var(--shadow);transition:border-color .25s,transform .2s}
+.ko-out:hover{border-color:var(--accent);transform:translateY(-1px)}
 .ko-mode:hover{transform:rotate(18deg) scale(1.08);border-color:var(--accent)}
 .ko-ico{display:grid;animation:ko-spin-in .5s cubic-bezier(.2,.8,.2,1) both}
 
