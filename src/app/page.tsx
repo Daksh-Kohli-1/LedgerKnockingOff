@@ -17,17 +17,6 @@ interface SavedState {
   customers: { customerNo: string; customerName: string; openDebit: number; openCredit: number; debitItems: number; creditItems: number }[];
   batches: { id: string; label: string; fileName: string; createdAt: string; rowsProcessed: number; skippedDuplicates: number }[];
 }
-type Mode = "light" | "dark";
-type ThemeId = "ocean" | "ruby" | "gold" | "silver" | "christmas" | "diwali";
-
-const THEMES: { id: ThemeId; label: string; sw: string }[] = [
-  { id: "ocean", label: "Ocean", sw: "linear-gradient(135deg,#2563eb,#06b6d4)" },
-  { id: "ruby", label: "Ruby", sw: "linear-gradient(135deg,#b3122a,#ff5a6e)" },
-  { id: "gold", label: "Golden", sw: "linear-gradient(135deg,#b8860b,#f6d365)" },
-  { id: "silver", label: "Silver", sw: "linear-gradient(135deg,#6b778c,#d5dbe6)" },
-  { id: "christmas", label: "🎄 Christmas", sw: "linear-gradient(135deg,#c8102e 50%,#1f8a4c 50%)" },
-  { id: "diwali", label: "🪔 Diwali", sw: "linear-gradient(135deg,#ff7a00,#ffc300)" },
-];
 
 /* ───────────────────────────── helpers ───────────────────────────── */
 const fmt = (n: number | null) =>
@@ -36,7 +25,7 @@ const fd = (s: string | null) => (s ? s.split("-").reverse().join("-") : "");
 const isSalesReturnType = (t: string) => /sales?\s*return/i.test(t || "");
 
 /** smooth count-up for the KPI tiles */
-function useCountUp(target: number, ms = 900) {
+function useCountUp(target: number, ms = 800) {
   const [v, setV] = useState(0);
   const from = useRef(0);
   useEffect(() => {
@@ -60,67 +49,14 @@ function Num({ v }: { v: number }) {
   return <>{fmt(useCountUp(v))}</>;
 }
 
-/** falling snow / rising sparks (deterministic, so no hydration mismatch) */
-function Particles({ kind }: { kind: "snow" | "spark" }) {
-  const items = useMemo(
-    () =>
-      Array.from({ length: kind === "snow" ? 46 : 26 }, (_, i) => {
-        const r = (n: number) => {
-          const x = Math.sin(i * 9301 + n * 49297) * 233280;
-          return x - Math.floor(x);
-        };
-        return {
-          left: r(1) * 100,
-          size: kind === "snow" ? 3 + r(2) * 6 : 2 + r(2) * 4,
-          dur: (kind === "snow" ? 8 : 7) + r(3) * 8,
-          delay: -r(4) * 14,
-          drift: (r(5) - 0.5) * 90,
-        };
-      }),
-    [kind]
-  );
-  return (
-    <div className="ko-fx" aria-hidden>
-      {items.map((p, i) => (
-        <span
-          key={i}
-          className={"ko-" + kind}
-          style={{ left: p.left + "%", width: p.size, height: p.size, animationDuration: p.dur + "s", animationDelay: p.delay + "s", ["--dx" as string]: p.drift + "px" } as CSSProperties}
-        />
-      ))}
-    </div>
-  );
-}
-
-function Lights() {
-  const colors = ["#ff3b3b", "#ffd34d", "#3bd16f", "#4da3ff"];
-  return (
-    <div className="ko-lights" aria-hidden>
-      {Array.from({ length: 30 }, (_, i) => (
-        <span key={i} style={{ ["--c" as string]: colors[i % 4], ["--i" as string]: i } as CSSProperties} />
-      ))}
-    </div>
-  );
-}
-
-const SunIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-  </svg>
-);
-const MoonIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+const CheckMark = ({ size = 26 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 12.5l5 5L20 6.5" />
   </svg>
 );
 
 /* ───────────────────────────── page ───────────────────────────── */
 export default function Home() {
-  const [theme, setTheme] = useState<ThemeId>("ocean");
-  const [mode, setMode] = useState<Mode>("light");
-  const [ready, setReady] = useState(false);
-
   const [file, setFile] = useState<File | null>(null);
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
@@ -133,25 +69,6 @@ export default function Home() {
   const [warnOpen, setWarnOpen] = useState(false);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-
-  // remember theme + mode (falls back to the system light/dark setting)
-  useEffect(() => {
-    try {
-      const t = localStorage.getItem("ko-theme") as ThemeId | null;
-      const m = localStorage.getItem("ko-mode") as Mode | null;
-      if (t && THEMES.some((x) => x.id === t)) setTheme(t);
-      if (m === "light" || m === "dark") setMode(m);
-      else if (window.matchMedia?.("(prefers-color-scheme: dark)").matches) setMode("dark");
-    } catch {}
-    setReady(true);
-  }, []);
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      localStorage.setItem("ko-theme", theme);
-      localStorage.setItem("ko-mode", mode);
-    } catch {}
-  }, [theme, mode, ready]);
 
   const loadSaved = useCallback(async () => {
     const r = await fetch("/api/state", { cache: "no-store" });
@@ -239,66 +156,30 @@ export default function Home() {
     return t;
   }, [res]);
 
-  const fx: "snow" | "spark" | null =
-    theme === "christmas" ? "snow" : theme === "gold" || theme === "diwali" || theme === "ruby" ? "spark" : null;
   const warnShown = res ? (res.warnings.length <= 3 || warnOpen ? res.warnings : []) : [];
 
   return (
-    <div className="ko-root" data-theme={theme} data-mode={mode}>
+    <div className="ko-root">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
-      <div className="ko-blob b1" />
-      <div className="ko-blob b2" />
-      {theme === "christmas" && <Lights />}
-      {fx && <Particles key={theme} kind={fx} />}
+
+      {/* ── header ── */}
+      <header className="ko-hd">
+        <div className="ko-hd-in">
+          <div className="ko-brand">
+            {/* <div className="ko-mark" aria-hidden><CheckMark /></div> */}
+            <div>
+              <h1>Ledger Knock-Off </h1>
+            </div>
+          </div>
+          <button className="ko-ghost" onClick={logout}>Log out</button>
+        </div>
+        <div className="ko-trim" />
+      </header>
 
       <div className="ko-wrap" role="main">
-        {/* ── header ── */}
-        <header className="ko-top">
-          <div className="ko-brand">
-            <div className="ko-logo" aria-hidden>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 12l5 5L20 6" />
-              </svg>
-            </div>
-            <div>
-              <h1>Knock-Off Generator</h1>
-              <p className="ko-sub">
-                Upload the raw sheet. Credits are knocked off against debits party-wise using <b>FOR SORTING</b>, then <b>Overdue date</b>.
-                A <b>Credit Note Sales Return</b> is adjusted first against the invoice number in <b>Sale return invoice reference</b>{" "}
-                (matched with Document No., all product lines in file order); only the amount left over follows the normal rule.
-                Whatever stays unadjusted can be saved and is automatically used as opening balance next time.
-              </p>
-            </div>
-          </div>
-          <div className="ko-ctl">
-            <div className="ko-themes" role="group" aria-label="Theme">
-              {THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  className={"ko-chip" + (theme === t.id ? " on" : "")}
-                  onClick={() => setTheme(t.id)}
-                  title={t.label}
-                >
-                  <i style={{ ["--sw" as string]: t.sw } as CSSProperties} />
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <button
-              className="ko-mode"
-              onClick={() => setMode(mode === "dark" ? "light" : "dark")}
-              aria-label={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              title={mode === "dark" ? "Light mode" : "Dark mode"}
-            >
-              <span key={mode} className="ko-ico">{mode === "dark" ? <SunIcon /> : <MoonIcon />}</span>
-            </button>
-            <button className="ko-out" onClick={logout}>Log out</button>
-          </div>
-        </header>
-
         {/* ── saved balances ── */}
-        <section className="ko-card" style={{ animationDelay: "60ms" }}>
-          <h2 className="ko-h2">Unadjusted balances saved in application (opening balance for the next upload)</h2>
+        <section className="ko-card" style={{ animationDelay: "40ms" }}>
+          <h2 className="ko-h2">Unadjusted balances saved in application <span>(opening balance for the next upload)</span></h2>
           {hasOpening ? (
             <div className="ko-tw" style={{ maxHeight: 220 }}>
               <table>
@@ -319,10 +200,10 @@ export default function Home() {
           )}
           {saved && saved.batches.length > 0 && (
             <>
-              <h2 className="ko-h2" style={{ marginTop: 18 }}>Saved batches</h2>
+              <h2 className="ko-h2" style={{ marginTop: 22 }}>Saved batches</h2>
               <div className="ko-tw" style={{ maxHeight: 180 }}>
                 <table>
-                  <thead><tr><th>#</th><th>Label</th><th>File</th><th>Saved on</th><th>Lines</th><th>Skipped dup.</th><th>Excel</th></tr></thead>
+                  <thead><tr><th>#</th><th>Label</th><th>File</th><th>Saved on</th><th>Lines</th><th>Skipped dup.</th><th>Knock-off Excel</th></tr></thead>
                   <tbody>
                     {saved.batches.map((b, i) => (
                       <tr key={b.id} style={{ ["--i" as string]: Math.min(i, 30) } as CSSProperties}>
@@ -339,7 +220,7 @@ export default function Home() {
             </>
           )}
           <div className="ko-row">
-            <a className="ko-btn alt" href="/api/backup" style={{ textDecoration: "none", display: "inline-block" }}>⬇ Download backup of saved data</a>
+            <a className="ko-btn alt" href="/api/backup">⬇ Download backup of saved data</a>
             <button className="ko-btn danger" disabled={busy || !saved || (saved.batches.length === 0 && saved.customers.length === 0)} onClick={clearAll}>
               Clear all saved data (reset)
             </button>
@@ -347,7 +228,7 @@ export default function Home() {
         </section>
 
         {/* ── upload ── */}
-        <section className="ko-card" style={{ animationDelay: "140ms" }}>
+        <section className="ko-card" style={{ animationDelay: "110ms" }}>
           {busy && <div className="ko-bar" />}
           <div
             className={"ko-drop" + (drag ? " on" : "") + (file ? " has" : "")}
@@ -357,7 +238,7 @@ export default function Home() {
             onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) { setFile(f); setRes(null); } }}
           >
             <div className="ico" aria-hidden>
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 16V4M7 9l5-5 5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
               </svg>
             </div>
@@ -378,14 +259,14 @@ export default function Home() {
               <button className="ko-btn" disabled={busy} onClick={() => run(true)}>2. Save unadjusted balances to application</button>
             )}
           </div>
-          {hasOpening && <div className="ko-muted" style={{ marginTop: 10 }}>Saved opening balance above will be included in this run.</div>}
+          {hasOpening && <div className="ko-muted" style={{ marginTop: 12 }}>Saved opening balance above will be included in this run.</div>}
           {err && <div className="ko-msg err">{err}</div>}
           {msg && <div className="ko-msg ok">{msg}</div>}
           {res && res.warnings.length > 0 && (
             <div className="ko-msg warn">
               {res.warnings.length > 3 && (
                 <button className="ko-warnbtn" onClick={() => setWarnOpen(!warnOpen)}>
-                  ⚠ {res.warnings.length} warnings — {warnOpen ? "hide" : "show"}
+                  {res.warnings.length} warnings — {warnOpen ? "hide" : "show"}
                 </button>
               )}
               {warnShown.map((w, i) => <div key={i}>{w}</div>)}
@@ -404,19 +285,19 @@ export default function Home() {
                 ["Unadjusted debit", totals.udebit],
                 ["Unadjusted credit", totals.ucredit],
               ].map(([l, v], i) => (
-                <div className="ko-kpi" key={l as string} style={{ animationDelay: i * 70 + "ms" }}>
+                <div className="ko-kpi" key={l as string} style={{ animationDelay: i * 60 + "ms" }}>
                   <small>{l as string}</small>
                   <strong><Num v={v as number} /></strong>
                 </div>
               ))}
-              <div className="ko-kpi" style={{ animationDelay: "350ms" }}>
+              <div className="ko-kpi" style={{ animationDelay: "300ms" }}>
                 <small>Sales-return knock-offs by invoice</small>
                 <strong>{totals.sr}</strong>
               </div>
             </div>
 
             {/* ── summary ── */}
-            <section className="ko-card" style={{ animationDelay: "120ms" }}>
+            <section className="ko-card" style={{ animationDelay: "100ms" }}>
               <h2 className="ko-h2">Summary by party</h2>
               <div className="ko-tw" style={{ maxHeight: 260 }}>
                 <table>
@@ -440,9 +321,9 @@ export default function Home() {
             </section>
 
             {/* ── output ── */}
-            <section className="ko-card" style={{ animationDelay: "200ms" }}>
+            <section className="ko-card" style={{ animationDelay: "160ms" }}>
               <h2 className="ko-h2">
-                Knock-off output ({filtered.length} rows{filtered.length > LIMIT ? `, showing first ${LIMIT} - pick a party or download the Excel for all` : ""})
+                Knock-off output <span>({filtered.length} rows{filtered.length > LIMIT ? `, showing first ${LIMIT} - pick a party or download the Excel for all` : ""})</span>
               </h2>
               <div className="ko-row" style={{ marginTop: 0, marginBottom: 14 }}>
                 <label className="ko-lbl">Party</label>
@@ -461,7 +342,8 @@ export default function Home() {
               <div className="ko-tw">
                 <table>
                   <thead><tr>
-                    <th>Company Code</th><th>Region</th><th>Cust. No.</th><th>Customer Name</th><th>Posting Date (Dr)</th><th>Doc No.</th><th>Doc Type</th><th>Base Line</th>
+                    <th>Company Code</th><th>Region</th>
+                    <th>Cust. No.</th><th>Customer Name</th><th>Posting Date (Dr)</th><th>Doc No.</th><th>Doc Type</th><th>Base Line</th>
                     <th>Product</th><th>Remark 2</th><th>Remark</th><th>Terms</th><th>Overdue date</th><th>Debit Amount</th><th>Unadjusted Debit</th>
                     <th>Posting Date (Cr)</th><th>Doc No.</th><th>Doc Type</th><th>Ref. Date</th><th>Base Line</th>
                     <th>Sale return invoice reference</th>
@@ -474,7 +356,8 @@ export default function Home() {
                         className={(i === 0 || shown[i - 1].customerNo !== r.customerNo ? "first" : "") + (r.isTotal ? " tot" : "")}
                         style={{ ["--i" as string]: Math.min(i, 30) } as CSSProperties}
                       >
-                        <td>{r.companyCode}</td><td>{r.region}</td><td>{r.customerNo}</td><td>{r.customerName}</td><td>{fd(r.debitPostingDate)}</td>
+                        <td>{r.companyCode}</td><td>{r.region}</td>
+                        <td>{r.customerNo}</td><td>{r.customerName}</td><td>{fd(r.debitPostingDate)}</td>
                         <td>{r.debitDocNo}</td><td>{r.debitDocType}</td><td>{fd(r.debitBaseLine)}</td>
                         <td>{r.product}</td><td>{r.remark2}</td><td>{r.remark}</td><td>{r.paymentTerms}</td><td>{fd(r.overdueDate)}</td>
                         <td className="n">{fmt(r.debitAmount)}</td>
@@ -482,7 +365,9 @@ export default function Home() {
                         <td>{fd(r.creditPostingDate)}</td><td>{r.creditDocNo}</td><td>{r.creditDocType}</td>
                         <td>{fd(r.creditRefDate)}</td><td>{fd(r.creditBaseLine)}</td>
                         <td className={r.isTotal ? "yl" : ""}>{r.isTotal ? "Total" : r.saleReturnRef ? <span className="ko-pill">{r.saleReturnRef}</span> : null}</td>
-                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.creditAmount)}</td><td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.knockOff)}</td><td className="ua">{r.creditFlag}</td>
+                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.creditAmount)}</td>
+                        <td className={"n" + (r.isTotal ? " yl" : "")}>{fmt(r.knockOff)}</td>
+                        <td className="ua">{r.creditFlag}</td>
                         <td>{r.source}</td>
                       </tr>
                     ))}
@@ -493,186 +378,129 @@ export default function Home() {
           </>
         )}
       </div>
+      <footer className="ko-ft"><div className="ko-trim" /></footer>
     </div>
   );
 }
 
-/* ───────────────────────────── styles (themes, light/dark, animation) ───────────────────────────── */
+/* ───────────────────────────── styles ───────────────────────────── */
 const CSS = `
 body{margin:0}
 .ko-root,.ko-root *{box-sizing:border-box}
 .ko-root{
-  position:relative;min-height:100vh;overflow-x:hidden;color:var(--text);
-  font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  background:
-    radial-gradient(1100px 600px at 8% -10%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 60%),
-    radial-gradient(900px 600px at 105% 0%,color-mix(in srgb,var(--accent2) 18%,transparent),transparent 60%),
-    var(--bg);
-  transition:background .5s ease,color .3s ease;
+  --ink:#1b1d20;--ink2:#2a2d32;--graphite:#3b4047;--muted:#6a6f76;--line:#dcd9d3;--paper:#ecebe7;--card:#fff;
+  --oak:#c8a06c;--oak-d:#8a6038;--cream:#f6ecdb;--bad:#9c3a32;--good:#2d6a48;--warn:#7e5a12;
+  --wood:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%' height='100%'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0035 0.22' numOctaves='5' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.1  0 0 0 0 0.055  0 0 0 0 0.02  1.9 0 0 0 -0.72'/%3E%3C/filter%3E%3Crect width='900' height='260' filter='url(%23g)'/%3E%3C/svg%3E"),url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='260'%3E%3Cfilter id='g' x='0' y='0' width='100%' height='100%'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.003 0.34' numOctaves='5' seed='23' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.96  0 0 0 0 0.76  0 0 0 0 0.52  -1.7 0 0 0 0.60'/%3E%3C/filter%3E%3Crect width='900' height='260' filter='url(%23g)'/%3E%3C/svg%3E"),linear-gradient(180deg,#8f6740 0%,#6b4527 52%,#51351e 100%);
+  color-scheme:light;min-height:100vh;color:var(--ink);
+  font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:radial-gradient(1200px 500px at 50% -120px,#f7f6f3,transparent 70%),var(--paper);
 }
 
-/* ---- modes ---- */
-.ko-root[data-mode="light"]{
-  color-scheme:light;
-  --bg:#f3f5fb;--surface:rgba(255,255,255,.82);--surface-solid:#fff;--input:#fff;
-  --text:#142038;--muted:#5b6882;--border:rgba(20,32,56,.12);--shadow:0 12px 34px rgba(20,32,56,.08);
-  --row-alt:rgba(20,32,56,.03);--bad:#c0262d;--good:#157347;--warn:#9a6700;--snow:#bcd3ee;
-}
-.ko-root[data-mode="dark"]{
-  color-scheme:dark;
-  --bg:#0b0f1d;--surface:rgba(22,28,48,.74);--surface-solid:#161c30;--input:#10162a;
-  --text:#e9edf8;--muted:#9aa6c4;--border:rgba(255,255,255,.1);--shadow:0 14px 40px rgba(0,0,0,.45);
-  --row-alt:rgba(255,255,255,.035);--bad:#ff7b84;--good:#4ade80;--warn:#fbbf24;--snow:#ffffff;
-}
+/* ---- wood trim ---- */
+.ko-trim{height:9px;background:var(--wood);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -2px 0 rgba(0,0,0,.4)}
+.ko-ft{margin-top:40px}
 
-/* ---- themes ---- */
-.ko-root[data-theme="ocean"]{--accent:#2563eb;--accent2:#06b6d4;--on-accent:#fff;--glow:rgba(37,99,235,.35);--spark:#7dd3fc}
-.ko-root[data-theme="ruby"]{--accent:#c0152f;--accent2:#ff5a6e;--on-accent:#fff;--glow:rgba(220,38,60,.38);--spark:#ff4d5e}
-.ko-root[data-theme="gold"]{--accent:#b98a10;--accent2:#f4cf5c;--on-accent:#2a1d00;--glow:rgba(212,160,23,.42);--spark:#ffd34d}
-.ko-root[data-theme="silver"]{--accent:#5f6b80;--accent2:#aab4c6;--on-accent:#fff;--glow:rgba(120,134,158,.4);--spark:#dfe5ee}
-.ko-root[data-theme="silver"][data-mode="dark"]{--accent:#aeb8ca;--accent2:#e5eaf3;--on-accent:#0f1420}
-.ko-root[data-theme="christmas"]{--accent:#c8102e;--accent2:#1f8a4c;--on-accent:#fff;--glow:rgba(200,16,46,.38);--spark:#ffd34d}
-.ko-root[data-theme="diwali"]{--accent:#ff7a00;--accent2:#ffc300;--on-accent:#2a1500;--glow:rgba(255,140,0,.45);--spark:#ffb020}
-.ko-root{--grad:linear-gradient(120deg,var(--accent),var(--accent2))}
-
-/* ---- ambient background ---- */
-.ko-blob{position:fixed;width:46vmax;height:46vmax;border-radius:50%;filter:blur(90px);opacity:.28;pointer-events:none;z-index:0;
-  animation:ko-float 20s ease-in-out infinite alternate}
-.ko-blob.b1{left:-14vmax;top:30vh;background:var(--accent)}
-.ko-blob.b2{right:-16vmax;bottom:-12vmax;background:var(--accent2);animation-delay:-8s}
-.ko-fx{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-.ko-snow{position:absolute;top:-12px;border-radius:50%;background:var(--snow);opacity:.85;box-shadow:0 0 6px var(--snow);animation:ko-snow linear infinite}
-.ko-spark{position:absolute;bottom:-10px;border-radius:50%;background:var(--spark);box-shadow:0 0 10px 2px var(--spark);opacity:0;animation:ko-spark ease-in infinite}
-.ko-lights{position:fixed;top:0;left:0;right:0;height:30px;display:flex;justify-content:space-between;padding:0 8px;pointer-events:none;z-index:3}
-.ko-lights::before{content:"";position:absolute;left:0;right:0;top:3px;height:2px;background:#2d4a33;opacity:.7}
-.ko-lights span{position:relative;top:4px;width:10px;height:15px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:var(--c);
-  box-shadow:0 0 12px 3px var(--c);animation:ko-blink 1.8s ease-in-out infinite;animation-delay:calc(var(--i)*-.23s)}
+/* ---- header ---- */
+.ko-hd{background:linear-gradient(180deg,#2a2d32 0%,#17191c 100%);color:#e8e6e1;box-shadow:0 4px 18px rgba(0,0,0,.25);animation:ko-fade .6s ease both}
+.ko-hd-in{max-width:1560px;margin:0 auto;padding:28px 28px 26px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.ko-brand{display:flex;gap:18px;align-items:flex-start;flex:1 1 560px;min-width:0}
+.ko-mark{flex:none;width:56px;height:56px;border-radius:12px;display:grid;place-items:center;color:var(--cream);background:var(--wood);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -3px 0 rgba(0,0,0,.35),0 6px 16px rgba(0,0,0,.45)}
+.ko-mark svg{filter:drop-shadow(0 1px 0 rgba(0,0,0,.5))}
+.ko-root h1{margin:2px 0 0;font:600 30px/1.15 Georgia,"Times New Roman",ui-serif,serif;letter-spacing:.01em;color:#fff}
+.ko-sub{margin:10px 0 0;color:#aaaeb4;font-size:13.5px;line-height:1.6;max-width:920px}
+.ko-sub b{color:#e8e6e1;font-weight:600}
+.ko-ghost{padding:9px 18px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#e8e6e1;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;
+  transition:background .2s,border-color .2s,transform .15s}
+.ko-ghost:hover{background:rgba(255,255,255,.13);border-color:var(--oak);transform:translateY(-1px)}
 
 /* ---- layout ---- */
-.ko-wrap{position:relative;z-index:1;max-width:1560px;margin:0 auto;padding:34px 24px 90px}
-.ko-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;animation:ko-rise .6s cubic-bezier(.2,.8,.2,1) both}
-.ko-brand{display:flex;gap:16px;align-items:flex-start;flex:1 1 520px;min-width:0}
-.ko-logo{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;color:var(--on-accent);background:var(--grad);
-  box-shadow:0 8px 24px var(--glow);animation:ko-pulse 3.2s ease-in-out infinite}
-.ko-root h1{margin:0;font-size:clamp(26px,4vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.1;
-  background:linear-gradient(90deg,var(--accent),var(--accent2),var(--accent));background-size:200% auto;
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:ko-shine 6s linear infinite}
-.ko-sub{margin:10px 0 0;color:var(--muted);line-height:1.6;font-size:14px;max-width:960px}
-.ko-sub b{color:var(--text)}
+.ko-wrap{max-width:1560px;margin:0 auto;padding:26px 28px 0}
+.ko-card{position:relative;overflow:hidden;margin-top:20px;padding:22px 24px;border-radius:12px;background:var(--card);border:1px solid var(--line);
+  box-shadow:0 1px 2px rgba(30,25,20,.06),0 10px 28px rgba(30,25,20,.06);animation:ko-rise .55s cubic-bezier(.2,.8,.2,1) both}
+.ko-h2{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:16px;font-weight:700;color:var(--ink)}
+.ko-h2::before{content:"";flex:none;width:5px;height:18px;border-radius:2px;background:var(--wood);box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.ko-h2 span{font-weight:500;font-size:13.5px;color:var(--muted)}
 .ko-muted{color:var(--muted);font-size:14px}
-
-/* ---- theme + mode controls ---- */
-.ko-ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.ko-themes{display:flex;gap:4px;flex-wrap:wrap;padding:5px;border-radius:999px;background:var(--surface);border:1px solid var(--border);backdrop-filter:blur(12px);box-shadow:var(--shadow)}
-.ko-chip{display:flex;align-items:center;gap:7px;border:0;background:transparent;color:var(--muted);padding:7px 12px;border-radius:999px;cursor:pointer;
-  font:600 12.5px/1 inherit;font-family:inherit;transition:background .25s,color .25s,transform .2s,box-shadow .25s}
-.ko-chip i{width:13px;height:13px;border-radius:50%;background:var(--sw);box-shadow:0 0 0 2px var(--surface-solid),0 0 0 3px var(--border)}
-.ko-chip:hover{color:var(--text);transform:translateY(-1px)}
-.ko-chip.on{background:var(--grad);color:var(--on-accent);box-shadow:0 6px 16px var(--glow)}
-.ko-mode{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;display:grid;place-items:center;
-  backdrop-filter:blur(12px);box-shadow:var(--shadow);transition:transform .25s,border-color .25s}
-.ko-out{height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer;font:600 13px inherit;font-family:inherit;backdrop-filter:blur(12px);box-shadow:var(--shadow);transition:border-color .25s,transform .2s}
-.ko-out:hover{border-color:var(--accent);transform:translateY(-1px)}
-.ko-mode:hover{transform:rotate(18deg) scale(1.08);border-color:var(--accent)}
-.ko-ico{display:grid;animation:ko-spin-in .5s cubic-bezier(.2,.8,.2,1) both}
-
-/* ---- cards ---- */
-.ko-card{position:relative;overflow:hidden;margin-top:20px;padding:22px 24px;border-radius:20px;background:var(--surface);backdrop-filter:blur(14px);
-  border:1px solid var(--border);box-shadow:var(--shadow);animation:ko-rise .65s cubic-bezier(.2,.8,.2,1) both;transition:border-color .3s,box-shadow .3s}
-.ko-card:hover{border-color:color-mix(in srgb,var(--accent) 38%,var(--border))}
-.ko-h2{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:16px;font-weight:700}
-.ko-h2::before{content:"";width:5px;height:18px;border-radius:4px;background:var(--grad)}
 .ko-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
-.ko-link{color:var(--accent);font-weight:600;text-decoration:none}
+.ko-link{color:var(--oak-d);font-weight:700;text-decoration:none}
 .ko-link:hover{text-decoration:underline}
 
 /* ---- KPI tiles ---- */
 .ko-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:20px}
-.ko-kpi{position:relative;overflow:hidden;padding:16px 18px 14px;border-radius:16px;background:var(--surface);backdrop-filter:blur(12px);border:1px solid var(--border);
-  box-shadow:var(--shadow);animation:ko-rise .6s cubic-bezier(.2,.8,.2,1) both;transition:transform .25s,box-shadow .25s}
-.ko-kpi::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--grad)}
-.ko-kpi:hover{transform:translateY(-4px);box-shadow:0 16px 34px var(--glow)}
-.ko-kpi small{display:block;color:var(--muted);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.ko-kpi strong{display:block;margin-top:6px;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.ko-kpi{position:relative;overflow:hidden;padding:16px 18px 14px 22px;border-radius:12px;background:var(--card);border:1px solid var(--line);
+  box-shadow:0 1px 2px rgba(30,25,20,.06);animation:ko-rise .55s cubic-bezier(.2,.8,.2,1) both;transition:transform .2s,box-shadow .2s}
+.ko-kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--wood)}
+.ko-kpi:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(30,25,20,.12)}
+.ko-kpi small{display:block;color:var(--muted);font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em}
+.ko-kpi strong{display:block;margin-top:6px;font-size:22px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 
 /* ---- tables ---- */
-.ko-tw{overflow:auto;max-height:560px;border:1px solid var(--border);border-radius:14px;background:var(--surface-solid)}
-.ko-root table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;background:transparent;color:var(--text)}
-.ko-root th{position:sticky;top:0;z-index:2;padding:11px 12px;text-align:center;white-space:nowrap;font-weight:700;font-size:12px;color:var(--on-accent);
-  background:var(--grad);border:0}
-.ko-root td{padding:8px 12px;white-space:nowrap;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text)}
-.ko-root tbody tr{animation:ko-row .45s ease both;animation-delay:calc(var(--i,0)*16ms);transition:background .15s}
-.ko-root tbody tr:nth-child(even){background:var(--row-alt)}
-.ko-root tbody tr:hover{background:color-mix(in srgb,var(--accent) 13%,transparent)}
-.ko-root tr.first td{border-top:2px solid var(--accent)}
+.ko-tw{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.ko-root table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px;color:var(--ink)}
+.ko-root th{position:sticky;top:0;z-index:2;padding:11px 12px;text-align:center;white-space:nowrap;font-weight:600;font-size:12px;letter-spacing:.02em;
+  color:#f1efea;background:linear-gradient(180deg,#32363c,#23262a);border:0;border-bottom:3px solid var(--oak-d)}
+.ko-root td{padding:8px 12px;white-space:nowrap;border:0;border-bottom:1px solid #ebe8e3;background:transparent;color:var(--ink)}
+.ko-root tbody tr{animation:ko-row .4s ease both;animation-delay:calc(var(--i,0)*14ms);transition:background .15s}
+.ko-root tbody tr:nth-child(even){background:#faf9f7}
+.ko-root tbody tr:hover{background:#f3ece1}
+.ko-root tr.first td{border-top:2px solid var(--graphite)}
 .ko-root td.n{text-align:right;font-variant-numeric:tabular-nums}
 .ko-root td.cf{color:var(--bad);font-weight:700}
 .ko-root td.ua{color:var(--warn);font-weight:700}
 .ko-root tr.tot td{font-weight:800}
 .ko-root td.yl{background:#ffe600;color:#1a1400;text-align:center}
 .ko-root td.yl.n{text-align:right}
-.ko-pill{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px;color:var(--text);
-  background:color-mix(in srgb,var(--accent) 20%,transparent);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);animation:ko-pop .4s cubic-bezier(.2,.9,.3,1.4) both}
+.ko-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:700;font-size:12px;color:#4a2f19;background:#f1e5d1;border:1px solid #cfae80}
 
 /* ---- upload ---- */
-.ko-drop{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:34px 20px;cursor:pointer;border-radius:18px;
-  border:2px dashed color-mix(in srgb,var(--accent) 60%,transparent);background:color-mix(in srgb,var(--accent) 6%,transparent);
-  transition:transform .25s,background .25s,box-shadow .25s,border-color .25s}
-.ko-drop::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-18deg);transition:left .7s}
-.ko-drop:hover::after{left:130%}
-.ko-drop:hover,.ko-drop.on{transform:scale(1.01);background:color-mix(in srgb,var(--accent) 13%,transparent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 18%,transparent)}
-.ko-drop.has{border-style:solid}
-.ko-drop .ico{color:var(--accent);animation:ko-bob 2.6s ease-in-out infinite}
-.ko-drop b{font-size:16px}
-.ko-drop small{max-width:760px;color:var(--muted);line-height:1.5}
+.ko-drop{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:30px 20px;cursor:pointer;border-radius:12px;
+  border:2px dashed #bdb8ae;background:#faf9f7;transition:border-color .2s,background .2s,box-shadow .2s,transform .2s}
+.ko-drop:hover,.ko-drop.on{border-color:var(--oak-d);background:#f6f0e6;box-shadow:0 0 0 4px rgba(138,96,56,.14)}
+.ko-drop.has{border-style:solid;border-color:var(--graphite)}
+.ko-drop .ico{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:var(--cream);background:var(--wood);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.25);animation:ko-bob 3s ease-in-out infinite}
+.ko-drop b{font-size:15px}
+.ko-drop small{max-width:780px;color:var(--muted);line-height:1.55}
 
 /* ---- inputs & buttons ---- */
 .ko-lbl{font-size:13px;font-weight:600;color:var(--muted)}
-.ko-txt,.ko-sel{padding:11px 14px;min-width:240px;border-radius:12px;border:1px solid var(--border);background:var(--input);color:var(--text);font:inherit;font-size:14px;outline:none;
-  transition:border-color .2s,box-shadow .2s}
-.ko-sel{min-width:220px}
-.ko-txt:focus,.ko-sel:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.ko-txt,.ko-sel{padding:10px 13px;min-width:280px;border-radius:8px;border:1px solid #cdc9c1;background:#fff;color:var(--ink);font:inherit;font-size:14px;outline:none;transition:border-color .2s,box-shadow .2s}
+.ko-sel{min-width:230px}
+.ko-txt:focus,.ko-sel:focus{border-color:var(--oak-d);box-shadow:0 0 0 3px rgba(138,96,56,.22)}
 .ko-check{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer;user-select:none}
-.ko-check input{accent-color:var(--accent);width:17px;height:17px}
-.ko-btn{position:relative;overflow:hidden;border:0;border-radius:12px;padding:11px 18px;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer;color:var(--on-accent);
-  background:var(--grad);background-size:200% 100%;box-shadow:0 8px 20px var(--glow);transition:transform .15s,box-shadow .25s,background-position .45s}
-.ko-btn:hover:not(:disabled){transform:translateY(-2px);background-position:100% 0;box-shadow:0 12px 26px var(--glow)}
-.ko-btn:active:not(:disabled){transform:translateY(0) scale(.97)}
-.ko-btn:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
-.ko-btn.alt{background:transparent;color:var(--text);border:1px solid var(--border);box-shadow:none}
-.ko-btn.alt:hover:not(:disabled){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:none}
-.ko-btn.danger{background:transparent;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);box-shadow:none}
-.ko-btn.danger:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 12%,transparent);box-shadow:none}
-.ko-spin{display:inline-block;width:14px;height:14px;margin-right:9px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ko-rot .7s linear infinite}
+.ko-check input{accent-color:var(--oak-d);width:16px;height:16px}
+.ko-btn{display:inline-block;position:relative;border:0;border-radius:8px;padding:10px 18px;font-weight:600;font-size:14px;line-height:1.2;font-family:inherit;cursor:pointer;text-decoration:none;
+  color:var(--cream);text-shadow:0 1px 0 rgba(0,0,0,.5);background:var(--wood);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.38),0 2px 6px rgba(0,0,0,.28);transition:transform .15s,box-shadow .2s,filter .2s}
+.ko-btn:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.38),0 8px 16px rgba(0,0,0,.3)}
+.ko-btn:active:not(:disabled){transform:translateY(0)}
+.ko-btn:disabled{opacity:.5;cursor:not-allowed}
+.ko-btn.alt{background:#fff;color:var(--ink);text-shadow:none;border:1px solid #c9c5bd;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.ko-btn.alt:hover:not(:disabled){background:#f3f1ed;border-color:var(--graphite);filter:none;box-shadow:0 4px 10px rgba(0,0,0,.1)}
+.ko-btn.danger{background:#fff;color:var(--bad);text-shadow:none;border:1px solid #d9aaa5;box-shadow:none}
+.ko-btn.danger:hover:not(:disabled){background:#fbefed;filter:none;box-shadow:none}
+.ko-spin{display:inline-block;width:13px;height:13px;margin-right:9px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ko-rot .7s linear infinite}
 .ko-bar{position:absolute;left:0;top:0;right:0;height:3px;overflow:hidden}
-.ko-bar::after{content:"";position:absolute;top:0;bottom:0;width:38%;background:var(--grad);border-radius:3px;animation:ko-slide 1.1s ease-in-out infinite}
+.ko-bar::after{content:"";position:absolute;top:0;bottom:0;width:36%;background:var(--wood);animation:ko-slide 1.1s ease-in-out infinite}
 
 /* ---- messages ---- */
-.ko-msg{margin-top:14px;padding:12px 15px;border-radius:12px;font-size:13.5px;line-height:1.55;border:1px solid;animation:ko-slide-in .4s cubic-bezier(.2,.8,.2,1) both}
-.ko-msg.err{color:var(--bad);background:color-mix(in srgb,var(--bad) 11%,transparent);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
-.ko-msg.ok{color:var(--good);background:color-mix(in srgb,var(--good) 11%,transparent);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
-.ko-msg.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 11%,transparent);border-color:color-mix(in srgb,var(--warn) 40%,transparent);max-height:260px;overflow:auto}
-.ko-warnbtn{border:0;background:transparent;color:inherit;font:700 13.5px inherit;font-family:inherit;cursor:pointer;padding:0 0 6px;text-decoration:underline}
+.ko-msg{margin-top:14px;padding:12px 15px;border-radius:8px;font-size:13.5px;line-height:1.55;border:1px solid;animation:ko-slide-in .35s cubic-bezier(.2,.8,.2,1) both}
+.ko-msg.err{color:#8f2f27;background:#f9ecea;border-color:#e3b9b4}
+.ko-msg.ok{color:#27583c;background:#edf5f0;border-color:#b7d5c3}
+.ko-msg.warn{color:var(--warn);background:#fbf3e2;border-color:#e6cf9f;max-height:260px;overflow:auto}
+.ko-warnbtn{border:0;background:transparent;color:inherit;font-weight:700;font-size:13.5px;font-family:inherit;cursor:pointer;padding:0 0 6px;text-decoration:underline}
 
-/* ---- keyframes ---- */
-@keyframes ko-rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
-@keyframes ko-row{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
-@keyframes ko-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-@keyframes ko-shine{to{background-position:200% center}}
-@keyframes ko-float{from{transform:translate(0,0) scale(1)}to{transform:translate(6vmax,-5vmax) scale(1.15)}}
-@keyframes ko-pulse{0%,100%{box-shadow:0 8px 24px var(--glow)}50%{box-shadow:0 8px 36px var(--glow),0 0 0 8px color-mix(in srgb,var(--accent) 14%,transparent)}}
-@keyframes ko-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+/* ---- motion ---- */
+@keyframes ko-fade{from{opacity:0}to{opacity:1}}
+@keyframes ko-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes ko-row{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes ko-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @keyframes ko-rot{to{transform:rotate(360deg)}}
 @keyframes ko-slide{0%{left:-40%}100%{left:100%}}
-@keyframes ko-slide-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
-@keyframes ko-spin-in{from{opacity:0;transform:rotate(-120deg) scale(.5)}to{opacity:1;transform:none}}
-@keyframes ko-snow{0%{transform:translate(0,-6vh)}100%{transform:translate(var(--dx),108vh)}}
-@keyframes ko-spark{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:.95}100%{opacity:0;transform:translate(var(--dx),-85vh) scale(1.2)}}
-@keyframes ko-blink{0%,100%{opacity:1}50%{opacity:.3}}
-
-@media (max-width:700px){.ko-wrap{padding:24px 14px 70px}.ko-card{padding:18px 16px}.ko-txt,.ko-sel{min-width:100%}}
+@keyframes ko-slide-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media (max-width:700px){.ko-wrap{padding:18px 14px 0}.ko-card{padding:18px 16px}.ko-hd-in{padding:22px 16px}.ko-txt,.ko-sel{min-width:100%}}
 @media (prefers-reduced-motion:reduce){
   .ko-root *,.ko-root *::before,.ko-root *::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
-  .ko-fx,.ko-blob{display:none}
 }
 `;
