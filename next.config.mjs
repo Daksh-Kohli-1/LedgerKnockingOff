@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  experimental: { serverComponentsExternalPackages: ["exceljs"] },
+  serverExternalPackages: ['some-package'],
 };
+
 export default nextConfig;
