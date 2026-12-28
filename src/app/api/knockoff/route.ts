@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     if (commit) {
       if (!fresh.length)
         return NextResponse.json({ error: "Nothing new to save: all lines were already processed." }, { status: 409 });
-      const batch = await commitBatch(state, result, fresh, { label, fileName: file.name, fileHash, skippedDuplicates: skipped.length }, xlsx);
+      const batch = await commitBatch(state, result, fresh, { label, fileName: file.name, fileHash, skippedDuplicates: skipped.length, customers: [...new Set(parsed.map((r) => r.customerNo))] }, xlsx);
       batchId = batch.id;
       downloadUrl = `/api/batches/${batch.id}`;
     } else {

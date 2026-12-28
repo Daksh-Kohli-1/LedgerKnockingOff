@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import ThemeToggle from "../ThemeToggle";
 
 export default function Login() {
   const [pw, setPw] = useState("");
@@ -29,13 +30,10 @@ export default function Login() {
   }
 
   return (
-    <div className="lg-root">
-      <style dangerouslySetInnerHTML={{ __html: CSS }} />
-      {/* <div className="lg-floor" aria-hidden /> */}
-      <form className="lg-card" onSubmit={submit}>
-       
-        <div className="lg-body">
-      
+    <div className="login">
+      <div className="corner"><ThemeToggle /></div>
+      <form className="card" onSubmit={submit}>
+        <div className="body">
           <h1>Ledger Knock-Off</h1>
           <p>Enter the password to continue.</p>
           <input
@@ -50,7 +48,7 @@ export default function Login() {
           <button type="submit" disabled={busy || !pw}>
             {busy ? "Checking…" : "Enter"}
           </button>
-          {err && <div className="lg-err">{err}</div>}
+          {err && <div className="err">{err}</div>}
         </div>
       </form>
     </div>

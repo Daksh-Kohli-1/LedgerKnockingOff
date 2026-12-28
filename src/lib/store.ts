@@ -156,7 +156,7 @@ export async function commitBatch(
   prev: State,
   result: KnockOffResult,
   freshRows: RawRow[],
-  meta: { label: string; fileName: string; fileHash: string; skippedDuplicates: number },
+  meta: { label: string; fileName: string; fileHash: string; skippedDuplicates: number; customers: string[] },
   xlsx: Buffer
 ): Promise<BatchMeta> {
   const b = backend();
@@ -180,13 +180,14 @@ export async function commitBatch(
 
   const batch: BatchMeta = {
     id,
-    label: meta.label || `Batch ${next.batches.length + 1}`,
+    label: meta.label || nextBatchLabel(next.batches),
     fileName: meta.fileName,
     fileHash: meta.fileHash,
     createdAt: new Date().toISOString(),
     rowsProcessed: freshRows.length,
     skippedDuplicates: meta.skippedDuplicates,
     summary: result.summary,
+    customers: meta.customers,
   };
   next.batches.push(batch);
 
@@ -197,16 +198,90 @@ export async function commitBatch(
   return batch;
 }
 
-export async function undoLastBatch(): Promise<BatchMeta | null> {
+/** "Batch N" with N above every number still in use, so labels do not repeat after a delete. */
+function nextBatchLabel(batches: BatchMeta[]): string {
+  const used = batches.map((x) => Number(/^Batch (\d+)$/.exec(x.label)?.[1] ?? 0));
+  return `Batch ${Math.max(batches.length, ...used) + 1}`;
+}
+
+const customersOf = (batch: BatchMeta) => batch.summary.map((s) => s.customerNo);
+/** Every party that was in the batch's file (older batches only recorded the processed ones). */
+const fileCustomersOf = (batch: BatchMeta) => [...new Set([...customersOf(batch), ...(batch.customers ?? [])])];
+
+export interface DeleteBlocker {
+  customerNo: string;
+  customerName: string;
+  batchLabels: string[]; // later batches that also contain this customer
+}
+
+/** Customers that stop a batch from being deleted. An empty list means it can be deleted. */
+export function deleteBlockers(state: State, id: string): DeleteBlocker[] {
+  const at = state.batches.findIndex((x) => x.id === id);
+  if (at < 0) return [];
+  const target = state.batches[at];
+
+  const elsewhere = new Map<string, string[]>(); // customer no -> labels of later batches
+  // only batches saved AFTER this one build on its carry-forward
+  for (const other of state.batches.slice(at + 1)) {
+    for (const custNo of fileCustomersOf(other)) {
+      const labels = elsewhere.get(custNo);
+      if (labels) labels.push(other.label);
+      else elsewhere.set(custNo, [other.label]);
+    }
+  }
+
+  return fileCustomersOf(target)
+    .filter((no) => elsewhere.has(no))
+    .map((no) => ({ customerNo: no, customerName: state.customers[no]?.customerName ?? "", batchLabels: elsewhere.get(no)! }));
+}
+
+export type DeleteResult =
+  | { status: "deleted"; batch: BatchMeta }
+  | { status: "blocked"; batch: BatchMeta; blockers: DeleteBlocker[] }
+  | { status: "not_found" };
+
+/**
+ * Removes one batch and puts its customers back to how they were before it was saved.
+ * Only safe when no later batch contains any of those customers.
+ */
+async function removeBatch(st: State, batch: BatchMeta) {
   const b = backend();
+  const snap = await b.get(`snapshots/${batch.id}.json`);
+  if (!snap) throw new Error(`The snapshot of "${batch.label}" is missing. Nothing was changed.`);
+  const before = JSON.parse(snap.toString("utf8")) as State;
+
+  // only this batch's customers: the rest of the old snapshot may be out of date
+  for (const custNo of customersOf(batch)) {
+    const old = before.customers[custNo];
+    if (old) st.customers[custNo] = old;
+    else delete st.customers[custNo];
+  }
+  st.batches = st.batches.filter((x) => x.id !== batch.id);
+
+  // state.json first: a leftover file is harmless, a listed batch without its file is not
+  await b.put(STATE_KEY, JSON.stringify(st), "application/json");
+  await b.del(`snapshots/${batch.id}.json`);
+  await b.del(`batches/${batch.id}.xlsx`);
+}
+
+/** Deletes a batch, only if no later batch depends on it. */
+export async function deleteBatch(id: string): Promise<DeleteResult> {
+  const st = await loadState();
+  const batch = st.batches.find((x) => x.id === id);
+  if (!batch) return { status: "not_found" };
+
+  const blockers = deleteBlockers(st, id);
+  if (blockers.length) return { status: "blocked", batch, blockers };
+
+  await removeBatch(st, batch);
+  return { status: "deleted", batch };
+}
+
+export async function undoLastBatch(): Promise<BatchMeta | null> {
   const st = await loadState();
   const last = st.batches[st.batches.length - 1];
   if (!last) return null;
-  const snap = await b.get(`snapshots/${last.id}.json`);
-  if (!snap) throw new Error("The undo snapshot of the last batch is missing.");
-  await b.put(STATE_KEY, snap, "application/json");
-  await b.del(`snapshots/${last.id}.json`);
-  await b.del(`batches/${last.id}.xlsx`);
+  await removeBatch(st, last);
   return last;
 }
 

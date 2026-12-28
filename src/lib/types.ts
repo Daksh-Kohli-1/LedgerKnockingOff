@@ -93,6 +93,7 @@ export interface BatchMeta {
   rowsProcessed: number;
   skippedDuplicates: number;
   summary: CustomerSummary[];
+  customers?: string[]; // every party in the uploaded file, incl. those whose lines were all duplicates
 }
 
 export interface State {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthed } from "@/lib/auth";
-import { loadState } from "@/lib/store";
+import { deleteBlockers, loadState } from "@/lib/store";
 import { fail, unauthorized } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -22,7 +22,10 @@ export async function GET(req: Request) {
         debitItems: c.debits.length,
         creditItems: c.credits.length,
       }));
-    const batches = st.batches.map(({ summary, ...b }) => b);
+    const batches = st.batches.map(({ summary, customers: _, ...b }) => {
+      const blockers = deleteBlockers(st, b.id);
+      return { ...b, blockedCount: blockers.length, blockedBy: blockers.slice(0, 5) };
+    });
     return NextResponse.json({ customers, batches });
   } catch (e) {
     return fail(e);

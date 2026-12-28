@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthed } from "@/lib/auth";
-import { loadState, readBatchFile } from "@/lib/store";
+import { deleteBatch, loadState, readBatchFile } from "@/lib/store";
 import { fail, fileResponse, unauthorized } from "@/lib/http";
 
 export const runtime = "nodejs";
@@ -15,6 +15,23 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
     const batch = (await loadState()).batches.find((b) => b.id === params.id);
     const name = batch ? batch.fileName.replace(/\.xlsx$/i, "") + "_knockoff.xlsx" : `knockoff_${params.id}.xlsx`;
     return fileResponse(buf, name);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Delete a saved batch. Refused (409) if any of its customers is in a later batch. */
+export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  if (!(await isAuthed(req))) return unauthorized();
+  try {
+    const r = await deleteBatch(params.id);
+    if (r.status === "not_found") return NextResponse.json({ error: "Batch not found." }, { status: 404 });
+    if (r.status === "blocked")
+      return NextResponse.json(
+        { error: `"${r.batch.label}" cannot be deleted: ${r.blockers.length} of its customer(s) are also in later batches. Delete those first.` },
+        { status: 409 }
+      );
+    return NextResponse.json({ deleted: r.batch.label });
   } catch (e) {
     return fail(e);
   }
