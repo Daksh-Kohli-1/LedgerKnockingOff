@@ -8,9 +8,9 @@ const isOpening = (r: RawRow) => r.source === "opening" || !!r.isOB; // saved ca
 const normText = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Credit documents that must first be adjusted against their own invoice. */
 const isSalesReturn = (r: RawRow) => normText(r.docType) === "creditnotesalesreturn";
-/** Comparable form of an invoice number / reference (text compare; "123.0" == "123"). */
 /** Reference shown in the output for a credit: only Credit Note Sales Return carries one. */
 const shownRef = (r: RawRow) => (isSalesReturn(r) ? String(r.saleReturnRef ?? "").trim() : "");
+/** Comparable form of an invoice number / reference (text compare; "123.0" == "123"). */
 const refKey = (s: unknown) => String(s ?? "").trim().replace(/\.0+$/, "").toLowerCase();
 
 /**
@@ -29,6 +29,7 @@ const refKey = (s: unknown) => String(s ?? "").trim().replace(/\.0+$/, "").toLow
  *    Invoice lines are reserved for their return before any other credit is applied.
  *  - Normal rule: credits are applied to debits in order. A credit larger than the debit balance
  *    spills to the next debit; a debit not fully covered keeps its balance as "Unadjusted Debit".
+ *  - The full Credit Amount of a credit is written once, on its first knock-off row.
  *  - Whatever remains open (unadjusted debits, unadjusted credits) is returned in `carry`
  *    so it can be saved as the next run's opening balance (the reference travels with the credit).
  */
@@ -92,7 +93,6 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
 
     const credLeft = credits.map((c) => cents(c.credit));
     const credShown = credits.map(() => false);
-    const emitted: { row: OutRow; ci: number; take: number }[] = []; // every knock-off row of this customer
     const debLeft = debits.map((d) => cents(d.debit));
     let knocked = 0;
     let carried = 0;
@@ -113,7 +113,6 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
     for (const list of debitsByDoc.values()) list.sort((i, j) => fileOrder(debits[i], debits[j]));
 
     const alloc: { ci: number; take: number }[][] = debits.map(() => []);
-    const invoiceMatched = new Set<number>(); // sales return credits actually knocked off against their invoice
     const returnIdx = credits
       .map((c, i) => i)
       .filter((i) => isSalesReturn(credits[i]) && refKey(credits[i].saleReturnRef))
@@ -132,7 +131,6 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         if (debLeft[di] === 0) continue;
         const take = Math.min(debLeft[di], credLeft[ci]);
         alloc[di].push({ ci, take });
-        invoiceMatched.add(ci);
         debLeft[di] -= take;
         credLeft[ci] -= take;
       }
@@ -188,14 +186,12 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
           saleReturnRef: shownRef(c), // repeated on every row of this sales return credit
           creditRefDate: c.referenceDate,
           creditBaseLine: c.baseLineDate,
-          // normal credits (and sales returns whose invoice was not found): full amount on the first knock-off row;
-          // sales returns knocked off against their invoice: set afterwards on the largest knock-off row
-          creditAmount: invoiceMatched.has(ci) || credShown[ci] ? null : money(cents(c.credit)),
+          // full credit amount only on the first knock-off row of this credit
+          creditAmount: credShown[ci] ? null : money(cents(c.credit)),
           knockOff: money(take),
         };
         out.push(row);
         credShown[ci] = true;
-        emitted.push({ row, ci, take });
         first = false;
         knocked += take;
       };
@@ -223,15 +219,6 @@ export function runKnockOff(raw: RawRow[], openings: Opening[] = []): KnockOffRe
         carryDebits.push({ ...d, debit: money(remaining), credit: 0, source: "opening" });
       }
     }
-
-    // Credit Note Sales Return that was matched with its invoice: show the full credit amount once, on the row where the largest part of it is knocked off
-    const biggest = new Map<number, { row: OutRow; take: number }>();
-    for (const e of emitted) {
-      if (!invoiceMatched.has(e.ci)) continue;
-      const cur = biggest.get(e.ci);
-      if (!cur || e.take > cur.take) biggest.set(e.ci, { row: e.row, take: e.take });
-    }
-    for (const [ci, b] of biggest) b.row.creditAmount = money(cents(credits[ci].credit));
 
     // credits (or what is left of them) that found no debit to adjust against
     let unadjusted = 0;
